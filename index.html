@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#1f2937">
+  <title>PlanDeCoupe</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>PlanDeCoupe</h1>
+      <p>Optimiseur personnel pour panneaux et planches</p>
+    </div>
+    <button id="printBtn" class="secondary">Imprimer</button>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Projet</h2>
+      <div class="grid two">
+        <label>Nom du projet
+          <input id="projectName" value="Nouveau projet">
+        </label>
+        <label>Épaisseur de lame
+          <input id="kerf" value="1/8" inputmode="decimal">
+          <small>Ex. 1/8, 0.125 ou 3 1/2</small>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">
+        <h2>Matériaux disponibles</h2>
+        <button id="addStockBtn">Ajouter</button>
+      </div>
+      <div class="table-wrap">
+        <table id="stockTable">
+          <thead>
+            <tr>
+              <th>Type</th><th>Nom</th><th>Longueur</th><th>Largeur</th><th>Qté</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">
+        <h2>Pièces à couper</h2>
+        <button id="addPartBtn">Ajouter</button>
+      </div>
+      <div class="table-wrap">
+        <table id="partsTable">
+          <thead>
+            <tr>
+              <th>Type</th><th>Nom</th><th>Longueur</th><th>Largeur</th><th>Qté</th><th>Rotation</th><th>Grain</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="actions">
+      <button id="optimizeBtn" class="primary">Générer le plan de coupe</button>
+      <button id="saveBtn" class="secondary">Sauvegarder sur l’appareil</button>
+      <button id="loadBtn" class="secondary">Charger</button>
+      <button id="resetBtn" class="danger">Réinitialiser</button>
+    </section>
+
+    <section id="summaryCard" class="card hidden">
+      <h2>Résumé</h2>
+      <div id="summary" class="stats"></div>
+    </section>
+
+    <section id="resultsCard" class="card hidden">
+      <h2>Plans de coupe</h2>
+      <div id="warnings"></div>
+      <div id="results"></div>
+    </section>
+  </main>
+
+  <template id="stockRowTemplate">
+    <tr>
+      <td>
+        <select class="stock-type">
+          <option value="panel">Panneau</option>
+          <option value="board">Planche</option>
+        </select>
+      </td>
+      <td><input class="stock-name" placeholder="Contreplaqué 3/4"></td>
+      <td><input class="stock-length" value="96" inputmode="decimal"></td>
+      <td><input class="stock-width" value="48" inputmode="decimal"></td>
+      <td><input class="stock-qty" value="1" inputmode="numeric"></td>
+      <td><button class="icon delete-row" title="Supprimer">×</button></td>
+    </tr>
+  </template>
+
+  <template id="partRowTemplate">
+    <tr>
+      <td>
+        <select class="part-type">
+          <option value="panel">Panneau</option>
+          <option value="board">Planche</option>
+        </select>
+      </td>
+      <td><input class="part-name" placeholder="Côté gauche"></td>
+      <td><input class="part-length" value="24" inputmode="decimal"></td>
+      <td><input class="part-width" value="12" inputmode="decimal"></td>
+      <td><input class="part-qty" value="1" inputmode="numeric"></td>
+      <td><input class="part-rotate" type="checkbox" checked></td>
+      <td><input class="part-grain" type="checkbox"></td>
+      <td><button class="icon delete-row" title="Supprimer">×</button></td>
+    </tr>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
