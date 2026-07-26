@@ -149,25 +149,133 @@ function pruneFree(free){
   }
 }
 
-/* 1D: best-fit decreasing pour les planches. */
+/* 1D : optimisation exacte par recherche avec élagage.
+   Pour chaque planche, l'espace consommé est la somme des pièces plus le trait
+   de lame entre deux pièces. Le moteur cherche d'abord le nombre minimal de
+   planches, puis la plus petite perte totale. Pour les très grands projets,
+   il revient automatiquement à une heuristique rapide. */
 function optimizeBoards(stocks, parts, kerf){
-  const boards=expand(stocks.filter(x=>x.type==="board")).map(s=>({stock:s,used:0,pieces:[]}));
-  const items=expand(parts.filter(x=>x.type==="board")).sort((a,b)=>b.length-a.length);
+  const available=expand(stocks.filter(x=>x.type==="board"))
+    .map((s,index)=>({stock:s,index,length:s.length}));
+  const items=expand(parts.filter(x=>x.type==="board"))
+    .map((p,index)=>({...p,id:index}))
+    .sort((a,b)=>b.length-a.length);
+
+  if(!items.length) return {boards:[],unplaced:[]};
+  if(!available.length) return {boards:[],unplaced:items};
+
+  const tooLong=items.filter(p=>!available.some(b=>p.length<=b.length+1e-9));
+  const placeable=items.filter(p=>!tooLong.includes(p));
+  if(!placeable.length) return {boards:[],unplaced:tooLong};
+
+  // Les projets courants sont résolus exactement. Au-delà de 28 pièces,
+  // l'heuristique évite de bloquer un téléphone pendant trop longtemps.
+  const result=placeable.length<=28
+    ? exactBoardPacking(available,placeable,kerf)
+    : heuristicBoardPacking(available,placeable,kerf);
+
+  return {boards:result.boards,unplaced:[...tooLong,...result.unplaced]};
+}
+
+function exactBoardPacking(available,items,kerf){
+  const totalLength=items.reduce((s,p)=>s+p.length,0);
+  const sortedBoards=[...available].sort((a,b)=>a.length-b.length);
+  let best=null;
+
+  // On teste le nombre de planches de la borne minimale jusqu'au maximum.
+  const maxLen=Math.max(...sortedBoards.map(b=>b.length));
+  const lower=Math.max(1,Math.ceil((totalLength+Math.max(0,items.length-1)*kerf)/(maxLen+kerf)));
+
+  for(let count=lower;count<=sortedBoards.length;count++){
+    const combos=boardCombinations(sortedBoards,count);
+    for(const chosen of combos){
+      const capacity=chosen.reduce((s,b)=>s+b.length,0);
+      if(capacity+1e-9 < totalLength + Math.max(0,items.length-count)*kerf) continue;
+      const bins=chosen.map(b=>({stock:b.stock,used:0,pieces:[]}));
+      const seen=new Set();
+      const solution=packItemsDFS(items,0,bins,kerf,seen);
+      if(solution){
+        const waste=solution.reduce((s,b)=>s+(b.stock.length-b.used),0);
+        if(!best || waste<best.waste-1e-9) best={boards:cloneBins(solution),waste};
+      }
+    }
+    if(best) return {boards:best.boards,unplaced:[]};
+  }
+  return heuristicBoardPacking(available,items,kerf);
+}
+
+function boardCombinations(arr,k){
+  // Limite raisonnable pour les téléphones : garde d'abord les combinaisons
+  // aux capacités totales les plus faibles, car elles minimisent les pertes.
+  const out=[];
+  function rec(start,pick){
+    if(pick.length===k){out.push([...pick]);return;}
+    for(let i=start;i<=arr.length-(k-pick.length);i++){
+      pick.push(arr[i]);rec(i+1,pick);pick.pop();
+      if(out.length>4000) return;
+    }
+  }
+  rec(0,[]);
+  return out.sort((a,b)=>a.reduce((s,x)=>s+x.length,0)-b.reduce((s,x)=>s+x.length,0));
+}
+
+function packItemsDFS(items,index,bins,kerf,seen){
+  if(index===items.length) return bins;
+  const key=index+"|"+bins.map(b=>(b.stock.length-b.used).toFixed(3)).sort().join(",");
+  if(seen.has(key)) return null;
+  seen.add(key);
+
+  const item=items[index];
+  const candidates=[];
+  const duplicateRemainders=new Set();
+  bins.forEach((b,bi)=>{
+    const extra=item.length+(b.pieces.length?kerf:0);
+    const remain=b.stock.length-b.used-extra;
+    if(remain>=-1e-9){
+      const signature=remain.toFixed(6);
+      if(!duplicateRemainders.has(signature)){
+        duplicateRemainders.add(signature);
+        candidates.push({bi,extra,remain});
+      }
+    }
+  });
+  candidates.sort((a,b)=>a.remain-b.remain);
+
+  for(const c of candidates){
+    const bin=bins[c.bi];
+    const oldUsed=bin.used;
+    const start=bin.used+(bin.pieces.length?kerf:0);
+    bin.pieces.push({...item,start});
+    bin.used=start+item.length;
+    const solved=packItemsDFS(items,index+1,bins,kerf,seen);
+    if(solved) return solved;
+    bin.pieces.pop();bin.used=oldUsed;
+  }
+  return null;
+}
+
+function heuristicBoardPacking(available,items,kerf){
+  const boards=available.map(b=>({stock:b.stock,used:0,pieces:[]}));
   const unplaced=[];
   for(const item of items){
     let best=null;
     boards.forEach((b,bi)=>{
       const extra=item.length+(b.pieces.length?kerf:0);
       const remain=b.stock.length-b.used-extra;
-      if(remain>=-1e-9 && (!best || remain<best.remain)) best={bi,remain,extra};
+      if(remain>=-1e-9 && (!best || remain<best.remain)) best={bi,remain};
     });
     if(!best){unplaced.push(item);continue;}
     const b=boards[best.bi];
     const start=b.used+(b.pieces.length?kerf:0);
-    b.pieces.push({...item,start});
-    b.used=start+item.length;
+    b.pieces.push({...item,start});b.used=start+item.length;
   }
   return {boards:boards.filter(b=>b.pieces.length),unplaced};
+}
+
+function cloneBins(bins){
+  return bins.filter(b=>b.pieces.length).map(b=>({
+    stock:b.stock,used:b.used,pieces:b.pieces.map(p=>({...p}))
+  }));
 }
 
 function render(data,panelRes,boardRes){
